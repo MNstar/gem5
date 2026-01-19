@@ -1,0 +1,21 @@
+# -*- mode:python -*-
+
+# Copyright (c) 2024 gem5 SIMT Extension
+# All rights reserved.
+
+Import('*')
+
+# SIMT GPU sources
+Source('gpu.cc')
+Source('streaming_multiprocessor.cc')
+Source('gpu_exec_context.cc')
+Source('gpu_driver.cc')
+
+# SimObjects
+SimObject('SimtGPU.py', sim_objects=['SimtGPU', 'SimtSM'])
+
+# Debug flags
+DebugFlag('SimtGpuCore', 'SIMT GPU core debug messages')
+DebugFlag('SimtGpuSM', 'SIMT Streaming Multiprocessor debug messages')
+DebugFlag('SimtGpuWarp', 'SIMT Warp execution debug messages')
+DebugFlag('SimtGpuMem', 'SIMT GPU Memory debug messages')

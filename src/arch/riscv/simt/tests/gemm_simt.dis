@@ -1,0 +1,121 @@
+
+gemm_simt:     file format elf64-littleriscv
+
+
+Disassembly of section .text:
+
+0000000000010000 <_start>:
+   10000:	00002117          	auipc	sp,0x2
+   10004:	f0010113          	addi	sp,sp,-256 # 11f00 <stack_top>
+   10008:	00000517          	auipc	a0,0x0
+   1000c:	01250513          	addi	a0,a0,18 # 1001a <gemm_kernel>
+   10010:	10000593          	li	a1,256
+   10014:	00b5008b          	.word	0x00b5008b
+   10018:	a05d                	j	100be <kernel_done>
+
+000000000001001a <gemm_kernel>:
+   1001a:	7139                	addi	sp,sp,-64
+   1001c:	fc06                	sd	ra,56(sp)
+   1001e:	f822                	sd	s0,48(sp)
+   10020:	f426                	sd	s1,40(sp)
+   10022:	f04a                	sd	s2,32(sp)
+   10024:	ec4e                	sd	s3,24(sp)
+   10026:	e852                	sd	s4,16(sp)
+   10028:	e456                	sd	s5,8(sp)
+   1002a:	e05a                	sd	s6,0(sp)
+   1002c:	0600250b          	.word	0x0600250b
+   10030:	42c1                	li	t0,16
+   10032:	02555433          	divu	s0,a0,t0
+   10036:	025574b3          	remu	s1,a0,t0
+   1003a:	42c1                	li	t0,16
+   1003c:	06547763          	bgeu	s0,t0,100aa <kernel_exit>
+   10040:	42c1                	li	t0,16
+   10042:	0654f463          	bgeu	s1,t0,100aa <kernel_exit>
+   10046:	00000917          	auipc	s2,0x0
+   1004a:	1ba90913          	addi	s2,s2,442 # 10200 <matrix_A>
+   1004e:	00000997          	auipc	s3,0x0
+   10052:	5b298993          	addi	s3,s3,1458 # 10600 <matrix_B>
+   10056:	00001a17          	auipc	s4,0x1
+   1005a:	9aaa0a13          	addi	s4,s4,-1622 # 10a00 <matrix_C>
+   1005e:	f0000453          	fmv.w.x	fs0,zero
+   10062:	42c1                	li	t0,16
+   10064:	02540333          	mul	t1,s0,t0
+   10068:	030a                	slli	t1,t1,0x2
+   1006a:	00690ab3          	add	s5,s2,t1
+   1006e:	42c1                	li	t0,16
+   10070:	02540333          	mul	t1,s0,t0
+   10074:	9326                	add	t1,t1,s1
+   10076:	030a                	slli	t1,t1,0x2
+   10078:	006a0b33          	add	s6,s4,t1
+   1007c:	4381                	li	t2,0
+   1007e:	4e41                	li	t3,16
+
+0000000000010080 <gemm_loop>:
+   10080:	03c3d363          	bge	t2,t3,100a6 <gemm_loop_end>
+   10084:	00239e93          	slli	t4,t2,0x2
+   10088:	9ed6                	add	t4,t4,s5
+   1008a:	000ea007          	flw	ft0,0(t4)
+   1008e:	4f41                	li	t5,16
+   10090:	03e38f33          	mul	t5,t2,t5
+   10094:	9f26                	add	t5,t5,s1
+   10096:	0f0a                	slli	t5,t5,0x2
+   10098:	9f4e                	add	t5,t5,s3
+   1009a:	000f2087          	flw	ft1,0(t5)
+   1009e:	40107443          	fmadd.s	fs0,ft0,ft1,fs0
+   100a2:	0385                	addi	t2,t2,1
+   100a4:	bff1                	j	10080 <gemm_loop>
+
+00000000000100a6 <gemm_loop_end>:
+   100a6:	008b2027          	fsw	fs0,0(s6)
+
+00000000000100aa <kernel_exit>:
+   100aa:	6b02                	ld	s6,0(sp)
+   100ac:	6aa2                	ld	s5,8(sp)
+   100ae:	6a42                	ld	s4,16(sp)
+   100b0:	69e2                	ld	s3,24(sp)
+   100b2:	7902                	ld	s2,32(sp)
+   100b4:	74a2                	ld	s1,40(sp)
+   100b6:	7442                	ld	s0,48(sp)
+   100b8:	70e2                	ld	ra,56(sp)
+   100ba:	6121                	addi	sp,sp,64
+   100bc:	8082                	ret
+
+00000000000100be <kernel_done>:
+   100be:	0200000b          	.word	0x0200000b
+   100c2:	00001297          	auipc	t0,0x1
+   100c6:	93e28293          	addi	t0,t0,-1730 # 10a00 <matrix_C>
+   100ca:	10000313          	li	t1,256
+   100ce:	4381                	li	t2,0
+   100d0:	4e01                	li	t3,0
+   100d2:	41800eb7          	lui	t4,0x41800
+
+00000000000100d6 <verify_loop>:
+   100d6:	0063dd63          	bge	t2,t1,100f0 <verify_done>
+   100da:	0002af03          	lw	t5,0(t0)
+   100de:	01df1563          	bne	t5,t4,100e8 <verify_error>
+   100e2:	0291                	addi	t0,t0,4
+   100e4:	0385                	addi	t2,t2,1
+   100e6:	bfc5                	j	100d6 <verify_loop>
+
+00000000000100e8 <verify_error>:
+   100e8:	0e05                	addi	t3,t3,1
+   100ea:	0291                	addi	t0,t0,4
+   100ec:	0385                	addi	t2,t2,1
+   100ee:	b7e5                	j	100d6 <verify_loop>
+
+00000000000100f0 <verify_done>:
+   100f0:	00001297          	auipc	t0,0x1
+   100f4:	d1c28293          	addi	t0,t0,-740 # 10e0c <test_passed>
+   100f8:	000e0663          	beqz	t3,10104 <test_success>
+   100fc:	4301                	li	t1,0
+   100fe:	0062a023          	sw	t1,0(t0)
+   10102:	a021                	j	1010a <test_exit>
+
+0000000000010104 <test_success>:
+   10104:	4305                	li	t1,1
+   10106:	0062a023          	sw	t1,0(t0)
+
+000000000001010a <test_exit>:
+   1010a:	8572                	mv	a0,t3
+   1010c:	05d00893          	li	a7,93
+   10110:	00000073          	ecall

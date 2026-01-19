@@ -1,0 +1,118 @@
+// -*- mode:c++ -*-
+
+// Copyright (c) 2024 gem5 SIMT Extension
+// All rights reserved.
+//
+// SIMT instruction formats for RISC-V
+
+////////////////////////////////////////////////////////////////////
+//
+// SIMT instruction templates
+//
+////////////////////////////////////////////////////////////////////
+
+def template SimtDeclare {{
+    class %(class_name)s : public %(base_class)s
+    {
+      private:
+        %(reg_idx_arr_decl)s;
+
+      public:
+        %(class_name)s(ExtMachInst machInst);
+
+        Fault execute(ExecContext *, trace::InstRecord *) const override;
+
+        std::string generateDisassembly(
+            Addr pc, const loader::SymbolTable *symtab) const override;
+    };
+}};
+
+def template SimtConstructor {{
+    %(class_name)s::%(class_name)s(ExtMachInst machInst)
+        : %(base_class)s("%(mnemonic)s", machInst, %(op_class)s)
+    {
+        %(set_reg_idx_arr)s;
+        %(constructor)s;
+    }
+}};
+
+def template SimtExecute {{
+    Fault
+    %(class_name)s::execute(ExecContext *xc,
+                            trace::InstRecord *traceData) const
+    {
+        %(op_decl)s;
+        %(op_rd)s;
+
+        %(code)s;
+
+        %(op_wb)s;
+        return NoFault;
+    }
+}};
+
+def template SimtDisassembly {{
+    std::string
+    %(class_name)s::generateDisassembly(
+            Addr pc, const loader::SymbolTable *symtab) const
+    {
+        std::stringstream ss;
+        ss << mnemonic;
+        %(disass_body)s;
+        return ss.str();
+    }
+}};
+
+////////////////////////////////////////////////////////////////////
+//
+// SIMT instruction format definitions
+//
+////////////////////////////////////////////////////////////////////
+
+// SIMT control instructions (mode switching, etc.)
+def format SimtOp(code, *flags) {{
+    iop = InstObjParams(name, Name, 'RiscvStaticInst',
+        {'code': code,
+         'disass_body': ''},
+        flags)
+    header_output = SimtDeclare.subst(iop)
+    decoder_output = SimtConstructor.subst(iop)
+    decode_block = BasicDecode.subst(iop)
+    exec_output = SimtExecute.subst(iop) + SimtDisassembly.subst(iop)
+}};
+
+// SIMT register-immediate instructions
+def format SimtRegImmOp(code, *flags) {{
+    iop = InstObjParams(name, Name, 'ImmOp<int32_t>',
+        {'code': code,
+         'disass_body': ' << " " << registerName(srcRegIdx(0)) << ", 0x" << std::hex << imm'},
+        flags)
+    header_output = SimtDeclare.subst(iop)
+    decoder_output = SimtConstructor.subst(iop)
+    decode_block = BasicDecode.subst(iop)
+    exec_output = SimtExecute.subst(iop) + SimtDisassembly.subst(iop)
+}};
+
+// SIMT register-register instructions
+def format SimtRegRegOp(code, *flags) {{
+    iop = InstObjParams(name, Name, 'RegOp',
+        {'code': code,
+         'disass_body': ' << " " << registerName(destRegIdx(0)) << ", " << registerName(srcRegIdx(0)) << ", " << registerName(srcRegIdx(1))'},
+        flags)
+    header_output = SimtDeclare.subst(iop)
+    decoder_output = SimtConstructor.subst(iop)
+    decode_block = BasicDecode.subst(iop)
+    exec_output = SimtExecute.subst(iop) + SimtDisassembly.subst(iop)
+}};
+
+// SIMT CSR access instructions
+def format SimtCSROp(code, *flags) {{
+    iop = InstObjParams(name, Name, 'RiscvStaticInst',
+        {'code': code,
+         'disass_body': ''},
+        flags)
+    header_output = SimtDeclare.subst(iop)
+    decoder_output = SimtConstructor.subst(iop)
+    decode_block = BasicDecode.subst(iop)
+    exec_output = SimtExecute.subst(iop) + SimtDisassembly.subst(iop)
+}};

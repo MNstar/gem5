@@ -6361,5 +6361,366 @@ decode QUADRANT default Unknown::unknown() {
         }
 
         0x1e: M5Op::M5Op();
+
+        // SIMT extension - using custom-0 opcode space (0x02)
+        // Instruction encoding:
+        //   funct7[31:25] | rs2[24:20] | rs1[19:15] | funct3[14:12] | rd[11:7] | opcode[6:0]
+        0x02: decode FUNCT3 {
+            format SimtOp {
+                // SIMT mode control (funct3 = 0x0)
+                0x0: decode FUNCT7 {
+                    0x00: simt_enter({{
+                        // simt.enter rd, rs1, rs2
+                        // Enter SIMT mode: rs1=kernel PC, rs2=num threads
+                        // rd receives return address
+                        warn_once("simt.enter executed - SIMT mode entry");
+                    }});
+                    0x01: simt_exit({{
+                        // simt.exit
+                        // Exit SIMT mode, return to scalar
+                        warn_once("simt.exit executed - SIMT mode exit");
+                    }});
+                    0x02: simt_barrier({{
+                        // simt.barrier imm
+                        // Synchronize threads at barrier
+                        warn_once("simt.barrier executed");
+                    }});
+                }
+                // Divergence control (funct3 = 0x1)
+                0x1: decode FUNCT7 {
+                    0x00: simt_diverge({{
+                        // simt.diverge rs1, rs2
+                        // Push divergence: rs1=condition mask, rs2=reconvergence PC
+                        warn_once("simt.diverge executed");
+                    }});
+                    0x01: simt_join({{
+                        // simt.join
+                        // Pop divergence stack and reconverge
+                        warn_once("simt.join executed");
+                    }});
+                }
+                // Thread ID queries (funct3 = 0x2)
+                0x2: decode FUNCT7 {
+                    0x00: simt_laneid({{
+                        // simt.laneid rd
+                        // Read lane ID within warp
+                        Rd = 0;  // TODO: read from SimtContext
+                    }});
+                    0x01: simt_warpid({{
+                        // simt.warpid rd
+                        // Read warp ID
+                        Rd = 0;  // TODO: read from SimtContext
+                    }});
+                    0x02: simt_activemask({{
+                        // simt.activemask rd
+                        // Read active thread mask
+                        Rd = 0xFFFFFFFF;  // TODO: read from SimtContext
+                    }});
+                    0x03: simt_gtid({{
+                        // simt.gtid rd
+                        // Read global thread ID
+                        Rd = 0;  // TODO: read from SimtContext
+                    }});
+                }
+                // Warp-level primitives (funct3 = 0x3)
+                0x3: decode FUNCT7 {
+                    0x00: simt_vote_all({{
+                        // simt.vote.all rd, rs1
+                        // Returns 1 if all active threads have rs1 != 0
+                        Rd = (Rs1 != 0) ? 1 : 0;  // Simplified single-thread
+                    }});
+                    0x01: simt_vote_any({{
+                        // simt.vote.any rd, rs1
+                        // Returns 1 if any active thread has rs1 != 0
+                        Rd = (Rs1 != 0) ? 1 : 0;  // Simplified single-thread
+                    }});
+                    0x02: simt_vote_uni({{
+                        // simt.vote.uni rd, rs1
+                        // Returns 1 if all active threads have same rs1 value
+                        Rd = 1;  // Simplified single-thread (always uniform)
+                    }});
+                    0x03: simt_shfl({{
+                        // simt.shfl rd, rs1, rs2
+                        // Shuffle: rd = value from thread rs2 of source rs1
+                        Rd = Rs1;  // Identity shuffle for single-thread
+                    }});
+                }
+                // Block/Grid configuration (funct3 = 0x4)
+                0x4: decode FUNCT7 {
+                    0x00: simt_blockid({{
+                        // simt.blockid rd
+                        Rd = 0;  // TODO: read from SimtContext
+                    }});
+                    0x01: simt_blockdim({{
+                        // simt.blockdim rd
+                        Rd = 1;  // TODO: read from SimtContext
+                    }});
+                    0x02: simt_griddim({{
+                        // simt.griddim rd
+                        Rd = 1;  // TODO: read from SimtContext
+                    }});
+                }
+                // Mode switching (funct3 = 0x5)
+                0x5: decode FUNCT7 {
+                    0x00: simt_to_rvv({{
+                        // simt.torvv - Switch from SIMT to RVV mode
+                        // Synchronize all threads and switch to vector mode
+                        warn_once("simt.torvv: SIMT->RVV mode switch");
+                    }});
+                    0x01: rvv_to_simt({{
+                        // rvv.tosimt - Switch from RVV to SIMT mode
+                        warn_once("rvv.tosimt: RVV->SIMT mode switch");
+                    }});
+                    0x02: simt_getmode({{
+                        // simt.getmode rd - Get current execution mode
+                        // 0=SCALAR, 1=SIMT, 2=RVV
+                        Rd = 0;  // TODO: read from SimtContext
+                    }});
+                }
+                // SIMT CSR access (funct3 = 0x6)
+                0x6: decode FUNCT7 {
+                    0x00: simt_csrr({{
+                        // simt.csrr rd, csr - Read SIMT CSR
+                        Rd = 0;  // TODO: read from SimtContext CSR
+                    }});
+                    0x01: simt_csrw({{
+                        // simt.csrw csr, rs1 - Write SIMT CSR
+                        // TODO: write to SimtContext CSR
+                    }});
+                }
+                // Shared memory access (funct3 = 0x7)
+                0x7: decode FUNCT7 {
+                    0x00: simt_sld({{
+                        // simt.sld rd, rs1, imm - Load from shared memory
+                        // EA = shared_base + Rs1 + imm
+                        warn_once("simt.sld: shared memory load");
+                        Rd = 0;  // TODO: load from shared memory
+                    }});
+                    0x01: simt_sst({{
+                        // simt.sst rs2, rs1, imm - Store to shared memory
+                        // EA = shared_base + Rs1 + imm
+                        warn_once("simt.sst: shared memory store");
+                        // TODO: store to shared memory
+                    }});
+                    0x02: simt_sldw({{
+                        // simt.sldw rd, rs1, imm - Load word from shared memory
+                        warn_once("simt.sldw: shared memory word load");
+                        Rd = 0;
+                    }});
+                    0x03: simt_sstw({{
+                        // simt.sstw rs2, rs1, imm - Store word to shared memory
+                        warn_once("simt.sstw: shared memory word store");
+                    }});
+                    // Shared memory atomics (funct7 = 0x10-0x1F)
+                    0x10: simt_satom_add({{
+                        // simt.satom.add rd, rs1, rs2 - Atomic add to shared memory
+                        // rd = old value, shared[Rs1] += Rs2
+                        warn_once("simt.satom.add: shared memory atomic add");
+                        Rd = Rs2;  // Placeholder
+                    }});
+                    0x11: simt_satom_min({{
+                        // simt.satom.min rd, rs1, rs2 - Atomic min
+                        warn_once("simt.satom.min: shared memory atomic min");
+                        Rd = Rs2;
+                    }});
+                    0x12: simt_satom_max({{
+                        // simt.satom.max rd, rs1, rs2 - Atomic max
+                        warn_once("simt.satom.max: shared memory atomic max");
+                        Rd = Rs2;
+                    }});
+                    0x13: simt_satom_cas({{
+                        // simt.satom.cas rd, rs1, rs2 - Compare and swap
+                        // if shared[Rs1] == rd then shared[Rs1] = Rs2
+                        warn_once("simt.satom.cas: shared memory atomic CAS");
+                        Rd = Rs2;
+                    }});
+                }
+            }
+        }
+        // SIMT Compute Instructions - using custom-1 opcode space (0x2B)
+        0x0a: decode FUNCT3 {
+            format SimtOp {
+                // Warp-level reductions (funct3 = 0x0)
+                0x0: decode FUNCT7 {
+                    0x00: simt_reduce_add({{
+                        // simt.reduce.add rd, rs1 - Warp reduce sum
+                        // rd = sum of rs1 across all active threads
+                        Rd = Rs1;  // Single-thread: identity
+                    }});
+                    0x01: simt_reduce_mul({{
+                        // simt.reduce.mul rd, rs1 - Warp reduce product
+                        Rd = Rs1;
+                    }});
+                    0x02: simt_reduce_min({{
+                        // simt.reduce.min rd, rs1 - Warp reduce min
+                        Rd = Rs1;
+                    }});
+                    0x03: simt_reduce_max({{
+                        // simt.reduce.max rd, rs1 - Warp reduce max
+                        Rd = Rs1;
+                    }});
+                    0x04: simt_reduce_and({{
+                        // simt.reduce.and rd, rs1 - Warp reduce AND
+                        Rd = Rs1;
+                    }});
+                    0x05: simt_reduce_or({{
+                        // simt.reduce.or rd, rs1 - Warp reduce OR
+                        Rd = Rs1;
+                    }});
+                    0x06: simt_reduce_xor({{
+                        // simt.reduce.xor rd, rs1 - Warp reduce XOR
+                        Rd = Rs1;
+                    }});
+                }
+                // Warp-level shuffle variants (funct3 = 0x1)
+                0x1: decode FUNCT7 {
+                    0x00: simt_shfl_up({{
+                        // simt.shfl.up rd, rs1, rs2 - Shuffle up
+                        // rd = value from thread (laneId - rs2)
+                        Rd = Rs1;
+                    }});
+                    0x01: simt_shfl_down({{
+                        // simt.shfl.down rd, rs1, rs2 - Shuffle down
+                        // rd = value from thread (laneId + rs2)
+                        Rd = Rs1;
+                    }});
+                    0x02: simt_shfl_xor({{
+                        // simt.shfl.xor rd, rs1, rs2 - Shuffle XOR
+                        // rd = value from thread (laneId ^ rs2)
+                        Rd = Rs1;
+                    }});
+                    0x03: simt_shfl_idx({{
+                        // simt.shfl.idx rd, rs1, rs2 - Shuffle by index
+                        // rd = value from thread rs2
+                        Rd = Rs1;
+                    }});
+                    0x04: simt_bcast({{
+                        // simt.bcast rd, rs1, rs2 - Broadcast from lane rs2
+                        // All threads get value from thread rs2
+                        Rd = Rs1;
+                    }});
+                }
+                // Warp-level scan/prefix operations (funct3 = 0x2)
+                0x2: decode FUNCT7 {
+                    0x00: simt_scan_add({{
+                        // simt.scan.add rd, rs1 - Inclusive prefix sum
+                        Rd = Rs1;
+                    }});
+                    0x01: simt_scan_add_excl({{
+                        // simt.scan.add.excl rd, rs1 - Exclusive prefix sum
+                        Rd = 0;  // First thread gets 0
+                    }});
+                    0x02: simt_scan_mul({{
+                        // simt.scan.mul rd, rs1 - Inclusive prefix product
+                        Rd = Rs1;
+                    }});
+                    0x03: simt_scan_max({{
+                        // simt.scan.max rd, rs1 - Inclusive prefix max
+                        Rd = Rs1;
+                    }});
+                    0x04: simt_scan_min({{
+                        // simt.scan.min rd, rs1 - Inclusive prefix min
+                        Rd = Rs1;
+                    }});
+                }
+                // Warp-level matching and counting (funct3 = 0x3)
+                0x3: decode FUNCT7 {
+                    0x00: simt_match_any({{
+                        // simt.match.any rd, rs1 - Match any
+                        // rd = mask of threads with same rs1 value
+                        Rd = 0xFFFFFFFF;  // All match in single-thread
+                    }});
+                    0x01: simt_match_all({{
+                        // simt.match.all rd, rs1 - Match all
+                        // rd = 1 if all active threads have same rs1, 0 otherwise
+                        Rd = 1;
+                    }});
+                    0x02: simt_popc({{
+                        // simt.popc rd, rs1 - Population count of mask
+                        // Count number of set bits in rs1
+                        uint64_t x = Rs1;
+                        int count = 0;
+                        while (x) { count += x & 1; x >>= 1; }
+                        Rd = count;
+                    }});
+                    0x03: simt_ffs({{
+                        // simt.ffs rd, rs1 - Find first set bit
+                        uint64_t x = Rs1;
+                        if (x == 0) { Rd = 0; }
+                        else {
+                            int pos = 1;
+                            while ((x & 1) == 0) { x >>= 1; pos++; }
+                            Rd = pos;
+                        }
+                    }});
+                    0x04: simt_clz({{
+                        // simt.clz rd, rs1 - Count leading zeros
+                        uint64_t x = Rs1;
+                        if (x == 0) { Rd = 64; }
+                        else {
+                            int count = 0;
+                            while ((x & (1ULL << 63)) == 0) { x <<= 1; count++; }
+                            Rd = count;
+                        }
+                    }});
+                    0x05: simt_ballot({{
+                        // simt.ballot rd, rs1 - Ballot
+                        // rd = mask where bit i is set if thread i has rs1 != 0
+                        Rd = (Rs1 != 0) ? 0xFFFFFFFF : 0;  // Single-thread
+                    }});
+                }
+                // SIMT floating-point operations (funct3 = 0x4)
+                0x4: decode FUNCT7 {
+                    0x00: simt_freduce_add({{
+                        // simt.freduce.add rd, rs1 - FP warp reduce sum
+                        Rd = Rs1;
+                    }});
+                    0x01: simt_freduce_mul({{
+                        // simt.freduce.mul rd, rs1 - FP warp reduce product
+                        Rd = Rs1;
+                    }});
+                    0x02: simt_freduce_min({{
+                        // simt.freduce.min rd, rs1 - FP warp reduce min
+                        Rd = Rs1;
+                    }});
+                    0x03: simt_freduce_max({{
+                        // simt.freduce.max rd, rs1 - FP warp reduce max
+                        Rd = Rs1;
+                    }});
+                }
+                // Matrix operations (funct3 = 0x5) - for tensor cores style ops
+                0x5: decode FUNCT7 {
+                    0x00: simt_mma_f16({{
+                        // simt.mma.f16 rd, rs1, rs2 - Matrix multiply-accumulate FP16
+                        // D = A * B + C (warp-level matrix op)
+                        warn_once("simt.mma.f16: warp matrix multiply-accumulate");
+                        Rd = Rs1;  // Placeholder
+                    }});
+                    0x01: simt_mma_f32({{
+                        // simt.mma.f32 rd, rs1, rs2 - Matrix multiply-accumulate FP32
+                        warn_once("simt.mma.f32: warp matrix multiply-accumulate");
+                        Rd = Rs1;
+                    }});
+                    0x02: simt_mma_i8({{
+                        // simt.mma.i8 rd, rs1, rs2 - Matrix multiply-accumulate INT8
+                        warn_once("simt.mma.i8: warp matrix multiply-accumulate");
+                        Rd = Rs1;
+                    }});
+                    0x03: simt_dp4a({{
+                        // simt.dp4a rd, rs1, rs2 - Dot product of 4 int8 + accumulate
+                        // rd = dot(rs1[0:3], rs2[0:3])
+                        int32_t v0 = (Rs1 >> 0) & 0xFF;
+                        int32_t v1 = (Rs1 >> 8) & 0xFF;
+                        int32_t v2 = (Rs1 >> 16) & 0xFF;
+                        int32_t v3 = (Rs1 >> 24) & 0xFF;
+                        int32_t w0 = (Rs2 >> 0) & 0xFF;
+                        int32_t w1 = (Rs2 >> 8) & 0xFF;
+                        int32_t w2 = (Rs2 >> 16) & 0xFF;
+                        int32_t w3 = (Rs2 >> 24) & 0xFF;
+                        Rd = v0*w0 + v1*w1 + v2*w2 + v3*w3;
+                    }});
+                }
+            }
+        }
     }
 }

@@ -301,7 +301,9 @@ ISA::ISA(const Params &p) : BaseISA(p, "riscv"),
     _rvType(p.riscv_type), enableRvv(p.enable_rvv), vlen(p.vlen), elen(p.elen),
     _privilegeModeSet(p.privilege_mode_set),
     _wfiResumeOnPending(p.wfi_resume_on_pending), _enableZcd(p.enable_Zcd),
-    _enableSmrnmi(p.enable_Smrnmi)
+    _enableSmrnmi(p.enable_Smrnmi),
+    simtContext(std::make_unique<SimtContext>()),
+    enableSimt(true)
 {
     _regClasses.push_back(&intRegClass);
     _regClasses.push_back(&floatRegClass);
@@ -318,6 +320,10 @@ ISA::ISA(const Params &p) : BaseISA(p, "riscv"),
 
     inform("RVV enabled, VLEN = %d bits, ELEN = %d bits",
             p.vlen, p.elen);
+
+    if (enableSimt) {
+        inform("SIMT extension enabled");
+    }
 
     miscRegFile.resize(NUM_PHYS_MISCREGS);
     clear();
@@ -1414,6 +1420,98 @@ updateVPUStatus(
     return NoFault;
 }
 
+void
+ISA::enterSimtMode(Addr kernelPC, uint32_t numThreads)
+{
+    if (!enableSimt) {
+        warn("SIMT extension not enabled");
+        return;
+    }
+
+    if (simtContext) {
+        simtContext->enterSimtMode(kernelPC, numThreads);
+        DPRINTF(RiscvMisc, "Entering SIMT mode: kernelPC=0x%lx, threads=%u\n",
+                kernelPC, numThreads);
+    }
+}
+
+void
+ISA::exitSimtMode()
+{
+    if (!enableSimt) {
+        warn("SIMT extension not enabled");
+        return;
+    }
+
+    if (simtContext) {
+        simtContext->exitSimtMode();
+        DPRINTF(RiscvMisc, "Exiting SIMT mode\n");
+    }
+}
+
+bool
+ISA::isSimtMode() const
+{
+    if (!enableSimt || !simtContext) {
+        return false;
+    }
+    return simtContext->isSimtMode();
+}
+
+ExecutionMode
+ISA::getExecutionMode() const
+{
+    if (!enableSimt || !simtContext) {
+        return ExecutionMode::SCALAR;
+    }
+    return simtContext->getMode();
+}
+
+bool
+ISA::isRvvMode() const
+{
+    if (!enableSimt || !simtContext) {
+        return false;
+    }
+    return simtContext->isRvvMode();
+}
+
+void
+ISA::switchSimtToRvv()
+{
+    if (!enableSimt) {
+        warn("SIMT extension not enabled");
+        return;
+    }
+
+    if (!simtContext || !simtContext->isSimtMode()) {
+        warn("Cannot switch to RVV: not in SIMT mode");
+        return;
+    }
+
+    // First exit SIMT mode, then enter RVV mode
+    simtContext->exitSimtMode();
+    simtContext->enterRvvMode();
+    DPRINTF(RiscvMisc, "Switched from SIMT to RVV mode\n");
+}
+
+void
+ISA::switchRvvToSimt()
+{
+    if (!enableSimt) {
+        warn("SIMT extension not enabled");
+        return;
+    }
+
+    if (!simtContext || !simtContext->isRvvMode()) {
+        warn("Cannot switch to SIMT: not in RVV mode");
+        return;
+    }
+
+    // Exit RVV mode - will return to SCALAR, need to re-enter SIMT
+    simtContext->exitRvvMode();
+    DPRINTF(RiscvMisc, "Switched from RVV to SCALAR mode (use simt.enter for SIMT)\n");
+}
 
 } // namespace RiscvISA
 } // namespace gem5

@@ -1,0 +1,9 @@
+# -*- mode:python -*-
+
+# Copyright (c) 2024 gem5 SIMT Extension
+# All rights reserved.
+
+Import('*')
+
+# Note: simt/SConscript is automatically included by gem5's build system
+# Do not explicitly call SConscript here to avoid duplicate processing

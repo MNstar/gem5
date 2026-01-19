@@ -39,9 +39,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include <memory>
+
 #include "arch/generic/isa.hh"
 #include "arch/riscv/pcstate.hh"
 #include "arch/riscv/regs/misc.hh"
+#include "arch/riscv/simt/simt_context.hh"
 #include "arch/riscv/types.hh"
 #include "base/types.hh"
 
@@ -124,6 +127,12 @@ class ISA : public BaseISA
      * Set true to make NMI recoverable
      */
     bool _enableSmrnmi;
+
+    /** SIMT execution context */
+    std::unique_ptr<SimtContext> simtContext;
+
+    /** Enable SIMT extension */
+    bool enableSimt;
 
   public:
     using Params = RiscvISAParams;
@@ -209,6 +218,32 @@ class ISA : public BaseISA
     bool enableZcd() { return _enableZcd; }
 
     bool enableSmrnmi() { return _enableSmrnmi; }
+
+    /** SIMT extension methods */
+    bool getEnableSimt() const { return enableSimt; }
+    SimtContext* getSimtContext() { return simtContext.get(); }
+    const SimtContext* getSimtContext() const { return simtContext.get(); }
+
+    /** Enter SIMT mode */
+    void enterSimtMode(Addr kernelPC, uint32_t numThreads);
+
+    /** Exit SIMT mode */
+    void exitSimtMode();
+
+    /** Check if in SIMT mode */
+    bool isSimtMode() const;
+
+    /** Check if in RVV mode */
+    bool isRvvMode() const;
+
+    /** Get current execution mode */
+    ExecutionMode getExecutionMode() const;
+
+    /** Switch from SIMT to RVV mode */
+    void switchSimtToRvv();
+
+    /** Switch from RVV to SIMT mode */
+    void switchRvvToSimt();
 
     virtual Addr getFaultHandlerAddr(
         RegIndex idx, uint64_t cause, bool intr) const;

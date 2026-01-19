@@ -1,0 +1,12 @@
+# -*- mode:python -*-
+
+# Copyright (c) 2024 gem5 SIMT Extension
+# All rights reserved.
+
+Import('*')
+
+if not env['CONF']['USE_RISCV_ISA']:
+    Return()
+
+# Source files are included from parent SConscript
+# This SConscript is kept for future expansion (e.g., tests subdirectory)
